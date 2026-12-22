@@ -40,7 +40,8 @@ games/
 ├── manifest.json     hub PWA manifest
 ├── icon.svg          hub logo
 ├── identity.js       shared arcade player identity (bird name + id)
-├── hub-board.js      "yesterday's top 3" strip, one tab per subgame
+├── hub-board.js      yesterday's overall leaders tile + per-game top 3 strip
+├── no-zoom.js        blocks iOS double-tap zoom; loaded by the hub and every game
 ├── abodes/           the Abodes game
 ├── combos/           the Combos game
 ├── forks/            the Forks game

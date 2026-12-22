@@ -1,6 +1,6 @@
 /* Service worker — caches the Square Up shell so it installs as a PWA and runs
  * offline. Scoped to this folder only. Bump CACHE_VERSION when assets change. */
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const CACHE = `squareup-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -8,6 +8,7 @@ const SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "../no-zoom.js",
   "./puzzles.js",
   "./identity.js",
   "./firebase-config.js",

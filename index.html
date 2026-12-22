@@ -23,8 +23,52 @@
 
     <p class="tagline">A little arcade of daily logic puzzles. A fresh set every day, the same for everyone — race the clock, keep your streak.</p>
 
+    <!-- Yesterday's overall leaders. Placeholder rows hold the tile's height so
+         the cards below don't jump when hub-board.js fills it in. -->
+    <section class="leaders" aria-labelledby="leaders-title">
+      <div class="mini-head">
+        <span class="mini-title" id="leaders-title">Yesterday's leaders</span>
+        <button id="leaders-help-btn" class="help-btn" aria-label="How daily scoring works" aria-haspopup="dialog">?</button>
+      </div>
+      <div class="leaders-cols">
+        <div class="leaders-col">
+          <h3>Total</h3>
+          <ol class="leaders-list" id="leaders-total"><li>–</li><li>–</li><li>–</li></ol>
+        </div>
+        <div class="leaders-col">
+          <h3>Logic</h3>
+          <ol class="leaders-list" id="leaders-logic"><li>–</li><li>–</li><li>–</li></ol>
+        </div>
+        <div class="leaders-col">
+          <h3>Word</h3>
+          <ol class="leaders-list" id="leaders-word"><li>–</li><li>–</li><li>–</li></ol>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="leaders-help" class="help-dialog" aria-labelledby="leaders-help-title">
+      <h2 id="leaders-help-title">Daily scoring</h2>
+      <p>Each game is worth up to 3 points, based on how close you got to the day's best result.</p>
+      <table>
+        <thead><tr><th>Points</th><th>Logic (time)</th><th>Word (score)</th></tr></thead>
+        <tbody>
+          <tr><td>3</td><td>Fastest</td><td>Highest</td></tr>
+          <tr><td>2</td><td>Up to 1.5× the fastest</td><td>75%+ of the highest</td></tr>
+          <tr><td>1</td><td>Up to 2× the fastest</td><td>50%+ of the highest</td></tr>
+          <tr><td>0</td><td>Slower</td><td>Lower</td></tr>
+        </tbody>
+      </table>
+      <p><b>Logic</b> (max 9): Abodes, Grader and Bridges. The easy and hard boards each count for half.</p>
+      <p><b>Word</b> (max 9): Combos, Forks and Staircases.</p>
+      <p><b>Total</b> (max 18): Logic + Word.</p>
+      <p>Ties go to whoever was closer to the best results overall. Anonymous results don't count.</p>
+      <form method="dialog"><button class="feedback-send-btn">Got it</button></form>
+    </dialog>
+
     <div class="cards">
-      <!-- Each card links into a game that lives in its own subfolder. -->
+      <!-- Each card links into a game that lives in its own subfolder. Logic
+           games first, then word games: on wide screens they fill the left and
+           right columns (see .cards in styles.css). -->
       <a class="game-card" href="abodes/">
         <span class="game-art" aria-hidden="true">
           <svg viewBox="0 0 100 100" class="art-glyph">
@@ -41,6 +85,33 @@
         <span class="game-title">Abodes</span>
         <span class="game-tag">Tents · logic</span>
         <span class="game-desc">Pitch a tent by every tree. Two daily boards — an 8×8 sprint and a sprawling 14×14 marathon.</span>
+        <span class="game-go">Play <span class="arrow">→</span></span>
+      </a>
+
+      <a class="game-card" href="grader/">
+        <span class="game-art game-art-grader" aria-hidden="true">
+          <span class="grader-letter">A</span><span class="grader-letter">B</span><span class="grader-letter">C</span>
+        </span>
+        <span class="game-title">Grader</span>
+        <span class="game-tag">Logic · daily</span>
+        <span class="game-desc">Place each letter once in every row and column. Outside clues show what you'd see first.</span>
+        <span class="game-go">Play <span class="arrow">→</span></span>
+      </a>
+
+      <a class="game-card" href="bridges/">
+        <span class="game-art" aria-hidden="true">
+          <svg viewBox="0 0 120 50" class="bridges-art">
+            <g stroke="#3c6b49" stroke-width="2.6">
+              <line x1="22" y1="22" x2="62" y2="22"/>
+              <line x1="62" y1="18" x2="100" y2="18"/><line x1="62" y1="26" x2="100" y2="26"/>
+            </g>
+            <g fill="#e6ecdd" stroke="#3c6b49" stroke-width="2"><circle cx="22" cy="22" r="12"/><circle cx="62" cy="22" r="12"/><circle cx="100" cy="22" r="12"/></g>
+            <g font-family="ui-monospace, Menlo, monospace" font-weight="800" font-size="13" text-anchor="middle" fill="#232b22"><text x="22" y="27">1</text><text x="62" y="27">3</text><text x="100" y="27">2</text></g>
+          </svg>
+        </span>
+        <span class="game-title">Bridges</span>
+        <span class="game-tag">Logic · daily</span>
+        <span class="game-desc">Link every island with the right number of bridges, all in one connected group.</span>
         <span class="game-go">Play <span class="arrow">→</span></span>
       </a>
 
@@ -82,33 +153,6 @@
         <span class="game-desc">Three puzzles a day — find the one <b>3-letter word</b> that climbs through all four rows.</span>
         <span class="game-go">Play <span class="arrow">→</span></span>
       </a>
-
-      <a class="game-card" href="grader/">
-        <span class="game-art game-art-grader" aria-hidden="true">
-          <span class="grader-letter">A</span><span class="grader-letter">B</span><span class="grader-letter">C</span>
-        </span>
-        <span class="game-title">Grader</span>
-        <span class="game-tag">Logic · daily</span>
-        <span class="game-desc">Place each letter once in every row and column. Outside clues show what you'd see first.</span>
-        <span class="game-go">Play <span class="arrow">→</span></span>
-      </a>
-
-      <a class="game-card" href="bridges/">
-        <span class="game-art" aria-hidden="true">
-          <svg viewBox="0 0 120 50" class="bridges-art">
-            <g stroke="#3c6b49" stroke-width="2.6">
-              <line x1="22" y1="22" x2="62" y2="22"/>
-              <line x1="62" y1="18" x2="100" y2="18"/><line x1="62" y1="26" x2="100" y2="26"/>
-            </g>
-            <g fill="#e6ecdd" stroke="#3c6b49" stroke-width="2"><circle cx="22" cy="22" r="12"/><circle cx="62" cy="22" r="12"/><circle cx="100" cy="22" r="12"/></g>
-            <g font-family="ui-monospace, Menlo, monospace" font-weight="800" font-size="13" text-anchor="middle" fill="#232b22"><text x="22" y="27">1</text><text x="62" y="27">3</text><text x="100" y="27">2</text></g>
-          </svg>
-        </span>
-        <span class="game-title">Bridges</span>
-        <span class="game-tag">Logic · daily</span>
-        <span class="game-desc">Link every island with the right number of bridges, all in one connected group.</span>
-        <span class="game-go">Play <span class="arrow">→</span></span>
-      </a>
     </div>
     <!-- Square Up is offline for now — uniqueness-checker bugs made some daily
          puzzles solvable more than one way. The game itself still lives in
@@ -136,6 +180,7 @@
     <p class="footnote">More games coming. Each keeps its own daily puzzle, leaderboard, and streak.</p>
   </main>
 
+  <script src="no-zoom.js"></script>
   <script src="identity.js"></script>
   <script>
     /* Show the shared bird name and let players rename from the hub — the same
@@ -160,6 +205,13 @@
       anonymousToggle.addEventListener("change", function () {
         window.GamesUser.setAnonymous(anonymousToggle.checked);
         refreshIdentity();
+      });
+      var help = document.getElementById("leaders-help");
+      document.getElementById("leaders-help-btn").addEventListener("click", function () { help.showModal(); });
+      // Clicking the backdrop (outside the dialog's box) closes it.
+      help.addEventListener("click", function (e) {
+        var r = help.getBoundingClientRect();
+        if (e.target === help && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) help.close();
       });
       document.getElementById("feedback-send-btn").addEventListener("click", function () {
         var text = document.getElementById("feedback-text").value.trim();

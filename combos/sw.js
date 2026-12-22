@@ -6,7 +6,7 @@
  * Firebase CDN and Firestore endpoints are cross-origin and skipped entirely,
  * so the leaderboard simply doesn't work offline (everything else does).
  */
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const CACHE = `combos-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -14,6 +14,7 @@ const SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "../no-zoom.js",
   "./puzzles.js",
   "./identity.js",
   "./firebase-config.js",

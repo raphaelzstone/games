@@ -4,7 +4,7 @@
  *
  * Strategy: cache-first for same-origin GETs, falling back to network. Any
  * future cross-origin leaderboard endpoints are skipped entirely. */
-const CACHE_VERSION = "v18";
+const CACHE_VERSION = "v19";
 const CACHE = `abodes-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -12,6 +12,7 @@ const SHELL = [
   "./index.html",
   "./styles.css",
   "./app.js",
+  "../no-zoom.js",
   "./puzzles.js",
   "./puzzles-hard.js",
   "./identity.js",
