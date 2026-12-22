@@ -8,6 +8,7 @@
   <meta name="description" content="A little arcade of daily logic puzzles — a fresh set every day." />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -52,7 +53,7 @@
       <table>
         <thead><tr><th>Points</th><th>Logic (time)</th><th>Word (score)</th></tr></thead>
         <tbody>
-          <tr><td>3</td><td>Fastest</td><td>Highest</td></tr>
+          <tr><td>3</td><td>Within 5% of the fastest</td><td>95%+ of the highest</td></tr>
           <tr><td>2</td><td>Up to 1.5× the fastest</td><td>75%+ of the highest</td></tr>
           <tr><td>1</td><td>Up to 2× the fastest</td><td>50%+ of the highest</td></tr>
           <tr><td>0</td><td>Slower</td><td>Lower</td></tr>

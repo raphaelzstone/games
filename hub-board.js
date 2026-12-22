@@ -18,12 +18,11 @@
  *   - Square Up   → `squareup_scores`, ranked by fastest time (currently
  *                    unlinked from the hub; see index.html).
  * Each collection is fetched once for yesterday's date, then sorted per tab
- * in the client — a single date-equality query, no composite index. */
-
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getFirestore, collection, query, where, getDocs,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+ * in the client — a single date-equality query, no composite index.
+ *
+ * For speed this calls Firestore's REST API with plain fetch() rather than
+ * loading the Firebase SDK, and keeps the last result in localStorage so a
+ * repeat visit draws immediately and refreshes in the background. */
 
 // Local date key (matches how both games stamp their scores), offset in days.
 function dateKeyOffset(days) {
@@ -79,14 +78,43 @@ const MEDALS = ["①", "②", "③"];
 // One collection failing (e.g. a brand-new game whose Firestore rule hasn't
 // been added yet) must not blank every OTHER game's tab — so each fetch is
 // caught independently and degrades to null, not a shared throw.
-async function fetchCollection(db, coll, date) {
+const FIELDS = ["userId", "name", "mode", "seconds", "score"];
+
+async function fetchCollection(cfg, coll, date) {
   try {
-    const snap = await getDocs(query(collection(db, coll), where("date", "==", date)));
-    return snap.docs.map((d) => d.data());
+    // A string body keeps this a "simple" request: no CORS preflight round trip.
+    const res = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents:runQuery?key=${cfg.apiKey}`,
+      { method: "POST", body: JSON.stringify({ structuredQuery: {
+        select: { fields: FIELDS.map((fieldPath) => ({ fieldPath })) },
+        from: [{ collectionId: coll }],
+        where: { fieldFilter: { field: { fieldPath: "date" }, op: "EQUAL", value: { stringValue: date } } },
+      } }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // An empty result still holds one entry, without a `document`.
+    return (await res.json()).filter((d) => d.document).map((d) => fromFields(d.document.fields));
   } catch (e) {
     console.warn(`Games hub: fetching ${coll} failed`, e);
     return null;
   }
+}
+
+// REST wraps every value in its type, with integers as strings:
+// { seconds: { integerValue: "23" } } -> { seconds: 23 }
+function fromFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([k, v]) => [k,
+    "integerValue" in v ? Number(v.integerValue) : v.doubleValue ?? v.stringValue]));
+}
+
+const CACHE_KEY = "games:hub-board";
+function loadCached(date) {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    return c && c.date === date ? c.byColl : null;
+  } catch { return null; }
+}
+function saveCached(date, byColl) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ date, byColl })); } catch { /* ignore */ }
 }
 
 function podiumHtml(rows, tab) {
@@ -102,8 +130,8 @@ function podiumHtml(rows, tab) {
 
 /* --- Overall leaders ---------------------------------------------------------
  * Each game is worth up to 3 points, by how close a player came to the day's
- * best: times within 1.5x / 2x of the fastest earn 2 / 1, scores of at least
- * 75% / 50% of the highest earn 2 / 1. Easy and hard boards count half each,
+ * best: times within 1.05x / 1.5x / 2x of the fastest earn 3 / 2 / 1, scores of
+ * at least 95% / 75% / 50% of the highest earn 3 / 2 / 1. Easy and hard boards count half each,
  * so logic and word both max out at 9. The rules are also spelled out for
  * players in the #leaders-help dialog in index.html — keep the two in step. */
 const TOTALS = {
@@ -125,9 +153,9 @@ function scoreBoard(rows, timed) {
   const best = timed ? Math.min(...vals) : Math.max(...vals);
   return valid.map((row) => {
     const v = val(row);
-    const points = v === best ? 3
-      : timed ? (v <= best * 1.5 ? 2 : v <= best * 2 ? 1 : 0)
-      : (v >= best * 0.75 ? 2 : v >= best * 0.5 ? 1 : 0);
+    const points = timed
+      ? (v <= best * 1.05 ? 3 : v <= best * 1.5 ? 2 : v <= best * 2 ? 1 : 0)
+      : (v >= best * 0.95 ? 3 : v >= best * 0.75 ? 2 : v >= best * 0.5 ? 1 : 0);
     return { row, points, closeness: timed ? best / v : v / best };
   });
 }
@@ -175,52 +203,49 @@ function renderLeaders(leaders) {
   }
 }
 
-async function init() {
-  const section = document.getElementById("mini-board");
-  const cfg = window.GamesFirebaseConfig;
-  if (!section || !cfg || !cfg.apiKey) return;   // silently stay hidden
+const COLLS = [...new Set(TABS.map((t) => t.coll))];
+let activeTab = 0;
 
-  let db;
-  try { db = getFirestore(initializeApp(cfg)); }
-  catch { return; }
+function showTab(i) {
+  activeTab = i;
+  document.querySelectorAll(".mini-tab").forEach((b, n) => b.classList.toggle("active", n === i));
+  document.querySelectorAll(".mini-panel").forEach((p, n) => p.classList.toggle("active", n === i));
+}
 
-  const date = dateKeyOffset(1);
-  document.getElementById("mini-board-date").textContent = date;
-
-  // Fetch each distinct collection the tabs need, once.
-  const colls = [...new Set(TABS.map((t) => t.coll))];
-  let byColl;
-  try {
-    const results = await Promise.all(colls.map((c) => fetchCollection(db, c, date)));
-    byColl = Object.fromEntries(colls.map((c, i) => [c, results[i]]));
-  } catch {
-    return;   // network/Firestore hiccup — leave the strip hidden
-  }
-
+function render(byColl) {
   const rowsByTab = Object.fromEntries(
     TABS.map((t) => [t.key, (byColl[t.coll] || []).filter(t.match)]));
   // With a game missing the totals would be wrong, so leave the placeholders.
-  if (colls.every((c) => byColl[c])) renderLeaders(overallLeaders(rowsByTab));
-
-  const panels = TABS.map((t) => podiumHtml(rowsByTab[t.key], t));
+  if (COLLS.every((c) => byColl[c])) renderLeaders(overallLeaders(rowsByTab));
 
   document.getElementById("mini-tabs").innerHTML = TABS.map((t, i) =>
-    `<button class="mini-tab${i === 0 ? " active" : ""}" data-i="${i}" role="tab">${t.label}</button>`
-  ).join("");
-  const panelBox = document.getElementById("mini-panels");
-  panelBox.innerHTML = panels.map((p, i) =>
-    `<div class="mini-panel${i === 0 ? " active" : ""}" data-i="${i}">${p}</div>`
-  ).join("");
+    `<button class="mini-tab" data-i="${i}" role="tab">${t.label}</button>`).join("");
+  document.getElementById("mini-panels").innerHTML = TABS.map((t) =>
+    `<div class="mini-panel">${podiumHtml(rowsByTab[t.key], t)}</div>`).join("");
+  showTab(activeTab);
+  document.getElementById("mini-board").hidden = false;
+}
 
+async function init() {
+  const cfg = window.GamesFirebaseConfig;
+  if (!cfg || !cfg.apiKey) return;   // silently stay hidden
+
+  const date = dateKeyOffset(1);
+  document.getElementById("mini-board-date").textContent = date;
   document.getElementById("mini-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".mini-tab");
-    if (!btn) return;
-    const i = btn.dataset.i;
-    document.querySelectorAll(".mini-tab").forEach((b) => b.classList.toggle("active", b.dataset.i === i));
-    panelBox.querySelectorAll(".mini-panel").forEach((p) => p.classList.toggle("active", p.dataset.i === i));
+    if (btn) showTab(Number(btn.dataset.i));
   });
 
-  section.hidden = false;
+  const cached = loadCached(date);
+  if (cached) render(cached);
+
+  // Always refresh: late results (e.g. from another time zone) can still land.
+  const results = await Promise.all(COLLS.map((c) => fetchCollection(cfg, c, date)));
+  const byColl = Object.fromEntries(COLLS.map((c, i) => [c, results[i]]));
+  const complete = results.every(Boolean);
+  if (complete) saveCached(date, byColl);
+  if (!cached || complete) render(byColl);
 }
 
 init();
