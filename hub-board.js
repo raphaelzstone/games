@@ -24,14 +24,13 @@
  * loading the Firebase SDK, and keeps the last result in localStorage so a
  * repeat visit draws immediately and refreshes in the background. */
 
-// Local date key (matches how both games stamp their scores), offset in days.
+// Puzzle-day key, offset in days. Same rule as dateKey() in every game's app.js:
+// the day turns over at 5am Eastern, so before then it's still the previous day.
 function dateKeyOffset(days) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date()).reduce((out, part) => ({ ...out, [part.type]: part.value }), {});
+  const back = days + (+parts.hour < 5 ? 1 : 0);
+  return new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day - back)).toISOString().slice(0, 10);
 }
 function fmtTime(sec) {
   const s = Math.round(sec);
@@ -215,8 +214,9 @@ function showTab(i) {
 function render(byColl) {
   const rowsByTab = Object.fromEntries(
     TABS.map((t) => [t.key, (byColl[t.coll] || []).filter(t.match)]));
-  // With a game missing the totals would be wrong, so leave the placeholders.
-  if (COLLS.every((c) => byColl[c])) renderLeaders(overallLeaders(rowsByTab));
+  // With a game missing the totals would be wrong, so show placeholders.
+  renderLeaders(COLLS.every((c) => byColl[c]) ? overallLeaders(rowsByTab)
+    : { total: [], logic: [], word: [] });
 
   document.getElementById("mini-tabs").innerHTML = TABS.map((t, i) =>
     `<button class="mini-tab" data-i="${i}" role="tab">${t.label}</button>`).join("");
@@ -226,26 +226,40 @@ function render(byColl) {
   document.getElementById("mini-board").hidden = false;
 }
 
-async function init() {
-  const cfg = window.GamesFirebaseConfig;
-  if (!cfg || !cfg.apiKey) return;   // silently stay hidden
+let shownDate = null;
 
+async function load(cfg) {
   const date = dateKeyOffset(1);
+  if (date === shownDate) return;
+  shownDate = date;
   document.getElementById("mini-board-date").textContent = date;
-  document.getElementById("mini-tabs").addEventListener("click", (e) => {
-    const btn = e.target.closest(".mini-tab");
-    if (btn) showTab(Number(btn.dataset.i));
-  });
 
   const cached = loadCached(date);
   if (cached) render(cached);
 
-  // Always refresh: late results (e.g. from another time zone) can still land.
+  // Always refresh: a result can still land after the saved copy was made.
   const results = await Promise.all(COLLS.map((c) => fetchCollection(cfg, c, date)));
+  if (date !== shownDate) return;   // the day turned over while fetching
   const byColl = Object.fromEntries(COLLS.map((c, i) => [c, results[i]]));
   const complete = results.every(Boolean);
   if (complete) saveCached(date, byColl);
+  else shownDate = null;            // let the next return to the page retry
   if (!cached || complete) render(byColl);
+}
+
+function init() {
+  const cfg = window.GamesFirebaseConfig;
+  if (!cfg || !cfg.apiKey) return;   // silently stay hidden
+  document.getElementById("mini-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".mini-tab");
+    if (btn) showTab(Number(btn.dataset.i));
+  });
+  load(cfg);
+  // A page left open overnight picks up the new day: when it's looked at again,
+  // or within a minute of the turnover if it's on screen.
+  const check = () => { if (!document.hidden) load(cfg); };
+  document.addEventListener("visibilitychange", check);
+  setInterval(check, 60000);
 }
 
 init();
