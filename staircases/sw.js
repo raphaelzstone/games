@@ -1,6 +1,6 @@
 /* Service worker — caches the Staircases shell so it installs as a PWA and runs
  * offline. Scoped to this folder only. Bump CACHE_VERSION when assets change. */
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const CACHE = `staircases-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -9,6 +9,7 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "../no-zoom.js",
+  "../scores.js",
   "./puzzles.js",
   "./identity.js",
   "./firebase-config.js",
@@ -20,10 +21,11 @@ const SHELL = [
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
+// Caches are shared by the whole site, so only clear out this folder's old ones.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("staircases-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

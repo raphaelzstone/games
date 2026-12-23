@@ -344,7 +344,7 @@ function finishGame() {
   clearProgress();
   bumpStreak();
   const user = window.StaircasesUser.getOrCreateUser();
-  if (!user.anonymous) window.Leaderboard?.submitScore?.({
+  if (!user.anonymous) window.GamesScores.submit("staircases_scores", {
     userId: user.id, name: user.name, date: result.date, score: result.score,
   });
   renderResults(result, false);

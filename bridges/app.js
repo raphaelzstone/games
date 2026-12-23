@@ -575,7 +575,7 @@ function finishGame() {
   clearProgress(mode);
   bumpStreak();
   const user = window.BridgesUser.getOrCreateUser();
-  if (!user.anonymous) window.Leaderboard?.submitScore?.({
+  if (!user.anonymous) window.GamesScores.submit("bridges_scores", {
     userId: user.id, name: user.name, date: result.date, seconds: result.seconds, mode,
   });
   game = null;

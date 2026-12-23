@@ -3,7 +3,6 @@
  * Loaded as an ES module so it can import the Firebase modular SDK from the CDN.
  * It exposes the same `window.Leaderboard` interface app.js expects:
  *   - configured     true once Firebase initialised from window.GraderFirebaseConfig
- *   - submitScore()  best-effort write of one (user, date, mode) -> seconds result
  *   - fetchBoard()   read a date's results, split into { easy, hard }
  *
  * Grader has two daily modes (easy + hard), each with its own leaderboard.
@@ -13,11 +12,11 @@
  * query pulls the day's rows and they're split by `mode` in the client, so no
  * composite index is needed. Every call is wrapped so a network/Firebase
  * failure degrades to a quiet no-op — the local game is always the source of
- * truth. */
+ * truth. Submitting is ../scores.js's job. */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, collection, doc, setDoc, getDocs, query, where, serverTimestamp,
+  getFirestore, collection, query, where, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const COLLECTION = "grader_scores";
@@ -32,23 +31,13 @@ if (cfg && cfg.apiKey) {
   }
 }
 
-async function submitScore({ userId, name, date, seconds, mode }) {
-  if (!db) return;
-  try {
-    await setDoc(doc(db, COLLECTION, `${date}_${userId}_${mode}`), {
-      userId, name, date, seconds, mode, createdAt: serverTimestamp(),
-    });
-  } catch (e) {
-    console.warn("Grader leaderboard: submit failed", e);
-  }
-}
-
 // Returns { easy: [...rows], hard: [...rows] } for the day, or null on
 // failure; each row is { userId, name, date, seconds, mode }. Sorting is left
 // to the caller. The single `where` keeps this on Firestore's automatic
 // single-field index — no composite index to set up.
 async function fetchBoard(date) {
   if (!db) return null;
+  await window.GamesScores.flush();   // include a finish that's still being sent
   try {
     const snap = await getDocs(query(collection(db, COLLECTION), where("date", "==", date)));
     const rows = snap.docs.map((d) => d.data());
@@ -61,4 +50,4 @@ async function fetchBoard(date) {
   }
 }
 
-window.Leaderboard = { configured: !!db, submitScore, fetchBoard };
+window.Leaderboard = { configured: !!db, fetchBoard };

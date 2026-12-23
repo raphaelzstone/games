@@ -41,6 +41,7 @@ games/
 ├── icon.svg          hub logo
 ├── identity.js       shared arcade player identity (bird name + id)
 ├── hub-board.js      yesterday's overall leaders tile + per-game top 3 strip
+├── scores.js         submits finishes to the leaderboards, retrying after offline play
 ├── no-zoom.js        blocks iOS double-tap zoom; loaded by the hub and every game
 ├── abodes/           the Abodes game
 ├── combos/           the Combos game

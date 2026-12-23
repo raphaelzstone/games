@@ -271,7 +271,7 @@ function finishGame() {
   // Best-effort leaderboard submission. Fire-and-forget so it can't slow the
   // results screen; the local save above is the source of truth.
   const user = window.ForksUser.getOrCreateUser();
-  if (!user.anonymous) window.Leaderboard?.submitScore?.({
+  if (!user.anonymous) window.GamesScores.submit("forks_scores", {
     userId: user.id, name: user.name, date: result.date, score: result.score,
   });
   renderResults(result, false);

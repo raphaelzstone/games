@@ -1,6 +1,6 @@
 /* Service worker — caches the Square Up shell so it installs as a PWA and runs
  * offline. Scoped to this folder only. Bump CACHE_VERSION when assets change. */
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
 const CACHE = `squareup-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -20,10 +20,11 @@ const SHELL = [
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
+// Caches are shared by the whole site, so only clear out this folder's old ones.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("squareup-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

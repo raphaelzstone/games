@@ -3,7 +3,6 @@
  * Loaded as an ES module so it can import the Firebase modular SDK from the CDN.
  * Exposes the window.Leaderboard interface app.js expects:
  *   - configured     true once Firebase initialised from window.CombosFirebaseConfig
- *   - submitScore()  best-effort write of one (user, date) -> score result
  *   - fetchBoard()   read all results for a date (app.js sorts by highest score)
  *
  * Scores live in their own collection (combos_scores), keyed by
@@ -13,7 +12,7 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, collection, doc, setDoc, getDocs, query, where, serverTimestamp,
+  getFirestore, collection, query, where, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const COLLECTION = "combos_scores";
@@ -25,22 +24,12 @@ if (cfg && cfg.apiKey) {
   catch (e) { console.warn("Combos leaderboard: Firebase init failed", e); }
 }
 
-async function submitScore({ userId, name, date, score }) {
-  if (!db) return;
-  try {
-    await setDoc(doc(db, COLLECTION, `${date}_${userId}`), {
-      userId, name, date, score, createdAt: serverTimestamp(),
-    });
-  } catch (e) {
-    console.warn("Combos leaderboard: submit failed", e);
-  }
-}
-
 // Returns an array of { userId, name, date, score } for the day, or null on
 // failure. Sorting is left to the caller. One `where` keeps this on Firestore's
 // automatic single-field index — no composite index to set up.
 async function fetchBoard(date) {
   if (!db) return null;
+  await window.GamesScores.flush();   // include a finish that's still being sent
   try {
     const snap = await getDocs(query(collection(db, COLLECTION), where("date", "==", date)));
     return snap.docs.map((d) => d.data());
@@ -50,4 +39,4 @@ async function fetchBoard(date) {
   }
 }
 
-window.Leaderboard = { configured: !!db, submitScore, fetchBoard };
+window.Leaderboard = { configured: !!db, fetchBoard };

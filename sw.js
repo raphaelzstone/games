@@ -5,7 +5,7 @@
  *
  * Strategy: cache-first for same-scope GETs, falling back to network. Requests
  * for the game subfolders are left to the network / their own workers. */
-const CACHE_VERSION = "v12";
+const CACHE_VERSION = "v13";
 const CACHE = `games-hub-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -16,6 +16,7 @@ const SHELL = [
   "./icon.svg",
   "./identity.js",
   "./no-zoom.js",
+  "./scores.js",
   "./firebase-config.js",
   "./hub-board.js",
 ];
@@ -26,10 +27,11 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Caches are shared by the whole site, so only clear out this folder's old ones.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("games-hub-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -679,8 +679,9 @@ function finishGame() {
   bumpStreak();
   // Best-effort leaderboard submission (a quiet no-op if not configured).
   const user = window.AbodesUser.getOrCreateUser();
-  if (!user.anonymous) window.Leaderboard?.submitScore?.({
-    userId: user.id, name: user.name, date: result.date, seconds: result.seconds, mode,
+  if (!user.anonymous) window.GamesScores.submit("abodes_scores", {
+    userId: user.id, name: user.name, date: result.date, seconds: result.seconds,
+    ...(mode === "normal" ? {} : { mode }),   // normal rows carry no mode field
   });
   renderResults(mode, result, false);
 }

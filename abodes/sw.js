@@ -4,7 +4,7 @@
  *
  * Strategy: cache-first for same-origin GETs, falling back to network. Any
  * future cross-origin leaderboard endpoints are skipped entirely. */
-const CACHE_VERSION = "v19";
+const CACHE_VERSION = "v20";
 const CACHE = `abodes-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -13,6 +13,7 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "../no-zoom.js",
+  "../scores.js",
   "./puzzles.js",
   "./puzzles-hard.js",
   "./identity.js",
@@ -28,10 +29,11 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Caches are shared by the whole site, so only clear out this folder's old ones.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("abodes-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

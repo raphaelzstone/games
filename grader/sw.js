@@ -6,7 +6,7 @@
  * Firebase CDN and Firestore endpoints are cross-origin and skipped entirely,
  * so the leaderboard simply doesn't work offline (everything else does).
  */
-const CACHE_VERSION = "v10";
+const CACHE_VERSION = "v11";
 const CACHE = `grader-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -15,6 +15,7 @@ const SHELL = [
   "./styles.css",
   "./app.js",
   "../no-zoom.js",
+  "../scores.js",
   "./puzzles.js",
   "./puzzles-hard.js",
   "./identity.js",
@@ -30,10 +31,11 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Caches are shared by the whole site, so only clear out this folder's old ones.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("grader-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
