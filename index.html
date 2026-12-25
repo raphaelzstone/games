@@ -24,11 +24,15 @@
 
     <p class="tagline">A little arcade of daily logic puzzles. A fresh set every day, the same for everyone — race the clock, keep your streak.</p>
 
-    <!-- Yesterday's overall leaders. Placeholder rows hold the tile's height so
+    <!-- Overall leaders, today or yesterday. Placeholder rows hold the tile's height so
          the cards below don't jump when hub-board.js fills it in. -->
     <section class="leaders" aria-labelledby="leaders-title">
       <div class="mini-head">
-        <span class="mini-title" id="leaders-title">Yesterday's leaders</span>
+        <span class="mini-title" id="leaders-title">Leaders</span>
+        <div class="day-switch" role="group" aria-label="Day shown">
+          <button class="day-btn" data-day="today" aria-pressed="false">Today</button>
+          <button class="day-btn" data-day="yesterday" aria-pressed="true">Yesterday</button>
+        </div>
         <button id="leaders-help-btn" class="help-btn" aria-label="How daily scoring works" aria-haspopup="dialog">?</button>
       </div>
       <div class="leaders-cols">
@@ -62,6 +66,7 @@
       <p><b>Logic</b> (max 9): Abodes, Grader and Bridges. The easy and hard boards each count for half.</p>
       <p><b>Word</b> (max 9): Combos, Forks and Staircases.</p>
       <p><b>Total</b> (max 18): Logic + Word.</p>
+      <p><b>Today</b> is live, so points can change as more people finish. The day ends at 5am Eastern.</p>
       <p>Ties go to whoever was closer to the best results overall. Anonymous results don't count.</p>
       <form method="dialog"><button class="feedback-send-btn">Got it</button></form>
     </dialog>
@@ -159,15 +164,18 @@
          puzzles solvable more than one way. The game itself still lives in
          squareup/, just unlinked from here until that's fixed. -->
 
-    <!-- Yesterday's podium — small, one tab per subgame. Hidden until the
-         board loads (and stays hidden if Firebase is unreachable). -->
-    <section class="mini-board" id="mini-board" hidden>
+    <!-- Full boards for the chosen day: your points grid, then one tab per game
+         board. Filled in by hub-board.js. -->
+    <section class="mini-board" id="mini-board" aria-labelledby="mini-board-title">
       <div class="mini-head">
-        <span class="mini-title">Yesterday's top 3</span>
-        <span class="mini-date" id="mini-board-date"></span>
+        <span class="mini-title" id="mini-board-title">Leaderboards</span>
+        <div class="day-switch" role="group" aria-label="Day shown">
+          <button class="day-btn" data-day="today" aria-pressed="false">Today</button>
+          <button class="day-btn" data-day="yesterday" aria-pressed="true">Yesterday</button>
+        </div>
       </div>
       <div class="mini-tabs" id="mini-tabs" role="tablist"></div>
-      <div class="mini-panels" id="mini-panels"></div>
+      <div id="mini-panel"></div>
     </section>
 
     <section class="feedback" aria-labelledby="feedback-title">

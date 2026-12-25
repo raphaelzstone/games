@@ -1,27 +1,16 @@
-/* Games hub — yesterday's boards (ES module).
+/* Games hub — today's and yesterday's leaderboards (ES module).
  *
- * Two views of the same data: the overall leaders tile above the cards (see
- * "Overall leaders" below) and, at the bottom, the per-game "top 3" strip.
+ * Two views of the same day: the overall leaders tile above the cards, and the
+ * full board at the bottom ("You" grid + one tab per game board). A Today /
+ * Yesterday switch on each picks the day; the two always move together.
  *
- * The strip is small and unobtrusive: one tab per subgame, each
- * showing the top three finishers from *yesterday*. It only reads Firestore
- * (reads are open on every collection), so no writes and no auth.
- *
- * Every game keeps its own Firestore collection:
- *   - Abodes      → `abodes_scores`, ranked by fastest time (seconds, lower
- *                    wins). Hard boards carry mode:"hard"; normal has no mode.
- *   - Combos      → `combos_scores`, ranked by points (score, higher wins).
- *   - Forks       → `forks_scores`, ranked by points (score, higher wins).
- *   - Staircases  → `staircases_scores`, ranked by points (score, higher wins).
- *   - Grader / Bridges → `grader_scores` / `bridges_scores`, fastest time,
- *                    split by mode ("easy" / "hard").
- *   - Square Up   → `squareup_scores`, ranked by fastest time (currently
- *                    unlinked from the hub; see index.html).
- * Each collection is fetched once for yesterday's date, then sorted per tab
- * in the client — a single date-equality query, no composite index.
+ * It only reads Firestore (reads are open on every collection). Every game has
+ * its own collection, fetched once per day with a single date-equality query
+ * (no composite index) and split into boards in the client. Square Up is
+ * offline for now (see index.html), so it's left out here too.
  *
  * For speed this calls Firestore's REST API with plain fetch() rather than
- * loading the Firebase SDK, and keeps the last result in localStorage so a
+ * loading the Firebase SDK, and keeps the last results in localStorage so a
  * repeat visit draws immediately and refreshes in the background. */
 
 // Puzzle-day key, offset in days. Same rule as dateKey() in every game's app.js:
@@ -40,43 +29,83 @@ function escapeHtml(s) {
   return String(s).replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
 }
 
-// Each tab: which collection, which rows belong to it, and how it ranks.
-const TABS = [
-  { key: "abodes-normal", label: "Abodes 8×8", coll: "abodes_scores",
-    match: (r) => (r.mode || "normal") === "normal",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  { key: "abodes-hard", label: "Abodes 14×14", coll: "abodes_scores",
-    match: (r) => r.mode === "hard",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  { key: "combos", label: "Combos", coll: "combos_scores",
-    match: () => true,
-    rank: (a, b) => b.score - a.score, value: (r) => String(r.score) },
-  { key: "forks", label: "Forks", coll: "forks_scores",
-    match: () => true,
-    rank: (a, b) => b.score - a.score, value: (r) => String(r.score) },
-  { key: "staircases", label: "Staircases", coll: "staircases_scores",
-    match: () => true,
-    rank: (a, b) => b.score - a.score, value: (r) => String(r.score) },
-  { key: "grader-easy", label: "Grader 5×5", coll: "grader_scores",
-    match: (r) => r.mode === "easy",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  { key: "grader-hard", label: "Grader 7×7", coll: "grader_scores",
-    match: (r) => r.mode === "hard",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  { key: "bridges-easy", label: "Bridges Easy", coll: "bridges_scores",
-    match: (r) => r.mode === "easy",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  { key: "bridges-hard", label: "Bridges Hard", coll: "bridges_scores",
-    match: (r) => r.mode === "hard",
-    rank: (a, b) => a.seconds - b.seconds, value: (r) => fmtTime(r.seconds) },
-  // Square Up is offline for now (see index.html) — its tab is pulled too so
-  // the board doesn't show a leaderboard for a game you can't reach.
+/* --- Boards and scoring ------------------------------------------------------
+ * Each game is worth up to 3 points, by how close a player came to the day's
+ * best: times within 1.05x / 1.5x / 2x of the fastest earn 3 / 2 / 1, scores of
+ * at least 95% / 75% / 50% of the highest earn 3 / 2 / 1. Easy and hard boards
+ * count half each, so logic and word both max out at 9. The rules are also
+ * spelled out for players in the #leaders-help dialog in index.html — keep the
+ * two in step.
+ *
+ * Logic boards rank by time (`seconds`, lower wins), word boards by points
+ * (`score`, higher wins). Abodes' normal rows carry no mode. */
+const logic = (key, label, coll, mode) => ({ key, label, coll, mode, group: "logic", weight: 0.5 });
+const word = (key, label, coll) => ({ key, label, coll, group: "word", weight: 1 });
+const BOARDS = [
+  logic("abodes-normal", "Abodes 8×8", "abodes_scores", "normal"),
+  logic("abodes-hard", "Abodes 14×14", "abodes_scores", "hard"),
+  logic("grader-easy", "Grader 5×5", "grader_scores", "easy"),
+  logic("grader-hard", "Grader 7×7", "grader_scores", "hard"),
+  logic("bridges-easy", "Bridges Easy", "bridges_scores", "easy"),
+  logic("bridges-hard", "Bridges Hard", "bridges_scores", "hard"),
+  word("combos", "Combos", "combos_scores"),
+  word("forks", "Forks", "forks_scores"),
+  word("staircases", "Staircases", "staircases_scores"),
 ];
-const MEDALS = ["①", "②", "③"];
+const GROUPS = [["logic", "Logic", 9], ["word", "Word", 9]];
+const COLLS = [...new Set(BOARDS.map((b) => b.coll))];
 
-// One collection failing (e.g. a brand-new game whose Firestore rule hasn't
-// been added yet) must not blank every OTHER game's tab — so each fetch is
-// caught independently and degrades to null, not a shared throw.
+// A board's results, best first: [{ userId, name, rank, value, points, closeness }].
+// `points` is already weighted. `closeness` is the (weighted) 0..1 ratio to the
+// best result, used only to break ties in the overall standings.
+function scoreBoard(board, rows) {
+  const timed = board.group === "logic";
+  const list = rows
+    .filter((r) => !board.mode || (r.mode || "normal") === board.mode)
+    .map((r) => ({ userId: r.userId, name: r.name || "—", v: Number(timed ? r.seconds : r.score) }))
+    .filter((r) => r.userId && (timed ? r.v > 0 : r.v >= 0))
+    .sort((a, b) => (timed ? a.v - b.v : b.v - a.v));
+  const best = list.length ? list[0].v : 0;
+  return list.map(({ userId, name, v }) => {
+    const points = timed
+      ? (v <= best * 1.05 ? 3 : v <= best * 1.5 ? 2 : v <= best * 2 ? 1 : 0)
+      : !v ? 0
+      : (v >= best * 0.95 ? 3 : v >= best * 0.75 ? 2 : v >= best * 0.5 ? 1 : 0);
+    return {
+      userId, name,
+      rank: 1 + list.findIndex((r) => r.v === v),
+      value: timed ? fmtTime(v) : String(v),
+      points: points * board.weight,
+      closeness: (!v ? 0 : timed ? best / v : v / best) * board.weight,
+    };
+  });
+}
+
+// Top three of each column, as { total, logic, word }.
+function overallLeaders(scored) {
+  const players = new Map();
+  for (const board of BOARDS) {
+    for (const r of scored[board.key]) {
+      if (!players.has(r.userId)) {
+        const zero = () => ({ points: 0, closeness: 0 });
+        players.set(r.userId, { name: r.name, total: zero(), logic: zero(), word: zero() });
+      }
+      const p = players.get(r.userId);
+      for (const col of ["total", board.group]) {
+        p[col].points += r.points;
+        p[col].closeness += r.closeness;
+      }
+    }
+  }
+  const top = (col) => [...players.values()]
+    .filter((p) => p[col].points > 0)
+    .sort((a, b) => b[col].points - a[col].points || b[col].closeness - a[col].closeness)
+    .slice(0, 3)
+    .map((p) => ({ name: p.name, points: p[col].points }));
+  return { total: top("total"), logic: top("logic"), word: top("word") };
+}
+
+/* --- Data ------------------------------------------------------------------ */
 const FIELDS = ["userId", "name", "mode", "seconds", "score"];
 
 async function fetchCollection(cfg, coll, date) {
@@ -105,90 +134,24 @@ function fromFields(fields = {}) {
     "integerValue" in v ? Number(v.integerValue) : v.doubleValue ?? v.stringValue]));
 }
 
-const CACHE_KEY = "games:hub-board";
-function loadCached(date) {
-  try {
-    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-    return c && c.date === date ? c.byColl : null;
-  } catch { return null; }
+// Saved results, as { [date]: { [collection]: rows } }.
+const CACHE_KEY = "games:hub-days";
+function loadCache() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || "{}") || {}; } catch { return {}; }
 }
-function saveCached(date, byColl) {
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ date, byColl })); } catch { /* ignore */ }
-}
-
-function podiumHtml(rows, tab) {
-  if (!rows.length) return `<div class="mini-empty">No times yet.</div>`;
-  const top = [...rows].sort(tab.rank).slice(0, 3);
-  return `<ol class="mini-list">` + top.map((r, i) =>
-    `<li class="mini-row">` +
-      `<span class="mini-rank">${MEDALS[i]}</span>` +
-      `<span class="mini-name">${escapeHtml(r.name || "—")}</span>` +
-      `<span class="mini-score">${tab.value(r)}</span>` +
-    `</li>`).join("") + `</ol>`;
+function saveCache(date, byColl) {
+  const old = loadCache(), days = { [date]: byColl };
+  for (const d of [dateKeyOffset(0), dateKeyOffset(1)]) if (d !== date && old[d]) days[d] = old[d];
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(days)); } catch { /* ignore */ }
 }
 
-/* --- Overall leaders ---------------------------------------------------------
- * Each game is worth up to 3 points, by how close a player came to the day's
- * best: times within 1.05x / 1.5x / 2x of the fastest earn 3 / 2 / 1, scores of
- * at least 95% / 75% / 50% of the highest earn 3 / 2 / 1. Easy and hard boards count half each,
- * so logic and word both max out at 9. The rules are also spelled out for
- * players in the #leaders-help dialog in index.html — keep the two in step. */
-const TOTALS = {
-  logic: [
-    ["abodes-normal", 0.5], ["abodes-hard", 0.5],
-    ["grader-easy", 0.5], ["grader-hard", 0.5],
-    ["bridges-easy", 0.5], ["bridges-hard", 0.5],
-  ],
-  word: [["combos", 1], ["forks", 1], ["staircases", 1]],
-};
-
-// One board's rows -> [{ row, points, closeness }]. `closeness` is the
-// 0..1 ratio to the best result, used only to break ties.
-function scoreBoard(rows, timed) {
-  const val = (r) => Number(timed ? r.seconds : r.score);
-  const valid = rows.filter((r) => r.userId && val(r) > 0);
-  if (!valid.length) return [];
-  const vals = valid.map(val);
-  const best = timed ? Math.min(...vals) : Math.max(...vals);
-  return valid.map((row) => {
-    const v = val(row);
-    const points = timed
-      ? (v <= best * 1.05 ? 3 : v <= best * 1.5 ? 2 : v <= best * 2 ? 1 : 0)
-      : (v >= best * 0.95 ? 3 : v >= best * 0.75 ? 2 : v >= best * 0.5 ? 1 : 0);
-    return { row, points, closeness: timed ? best / v : v / best };
-  });
-}
-
-// `rowsByTab` maps a TABS key to that board's rows. Returns the top three
-// players of each column as { total, logic, word }.
-function overallLeaders(rowsByTab) {
-  const players = new Map();
-  for (const [group, boards] of Object.entries(TOTALS)) {
-    for (const [key, weight] of boards) {
-      for (const { row, points, closeness } of scoreBoard(rowsByTab[key], group === "logic")) {
-        if (!players.has(row.userId)) {
-          players.set(row.userId, {
-            name: row.name || "—",
-            total: { points: 0, closeness: 0 },
-            logic: { points: 0, closeness: 0 },
-            word: { points: 0, closeness: 0 },
-          });
-        }
-        const p = players.get(row.userId);
-        for (const col of ["total", group]) {
-          p[col].points += points * weight;
-          p[col].closeness += closeness * weight;
-        }
-      }
-    }
-  }
-  const top = (col) => [...players.values()]
-    .filter((p) => p[col].points > 0)
-    .sort((a, b) => b[col].points - a[col].points || b[col].closeness - a[col].closeness)
-    .slice(0, 3)
-    .map((p) => ({ name: p.name, points: p[col].points }));
-  return { total: top("total"), logic: top("logic"), word: top("word") };
-}
+/* --- Rendering ------------------------------------------------------------- */
+const DAY_KEY = "games:hub-day";
+let day = "yesterday";          // which day both boards show
+try { if (sessionStorage.getItem(DAY_KEY) === "today") day = "today"; } catch { /* ignore */ }
+let activeTab = "you";
+const results = {};             // date -> { [collection]: rows, or null if it failed }
+const shownDate = () => dateKeyOffset(day === "today" ? 0 : 1);
 
 function renderLeaders(leaders) {
   for (const [col, top] of Object.entries(leaders)) {
@@ -202,64 +165,115 @@ function renderLeaders(leaders) {
   }
 }
 
-const COLLS = [...new Set(TABS.map((t) => t.coll))];
-let activeTab = 0;
-
-function showTab(i) {
-  activeTab = i;
-  document.querySelectorAll(".mini-tab").forEach((b, n) => b.classList.toggle("active", n === i));
-  document.querySelectorAll(".mini-panel").forEach((p, n) => p.classList.toggle("active", n === i));
+const MEDALS = ["①", "②", "③"];
+function boardHtml(board, byColl, scored, me) {
+  if (!byColl[board.coll]) return `<div class="mini-empty">Couldn't load this one. Try again in a bit.</div>`;
+  const rows = scored[board.key];
+  if (!rows.length) return `<div class="mini-empty">No one's finished this one${day === "today" ? " yet" : ""}.</div>`;
+  return `<table class="mini-table"><thead><tr><th></th><th>Player</th>` +
+    `<th>${board.group === "logic" ? "Time" : "Score"}</th><th>Points</th></tr></thead><tbody>` +
+    rows.map((r) =>
+      `<tr${r.userId === me.id ? ` class="is-me"` : ""}><td class="mini-rank">${MEDALS[r.rank - 1] || r.rank}</td>` +
+      `<td class="mini-name">${escapeHtml(r.name)}</td><td class="mini-score">${r.value}</td><td>${r.points}</td></tr>`
+    ).join("") + `</tbody></table>`;
 }
 
-function render(byColl) {
-  const rowsByTab = Object.fromEntries(
-    TABS.map((t) => [t.key, (byColl[t.coll] || []).filter(t.match)]));
+function youHtml(byColl, scored, me) {
+  if (!COLLS.every((c) => byColl[c])) {
+    return `<div class="mini-empty">Couldn't load every game. Try again in a bit.</div>`;
+  }
+  const mine = Object.fromEntries(BOARDS.map((b) => [b.key, scored[b.key].find((r) => r.userId === me.id)]));
+  if (me.anonymous && !Object.values(mine).some(Boolean)) {
+    return `<div class="mini-empty">You're playing anonymously, so your results don't count here.</div>`;
+  }
+  let total = 0;
+  const body = GROUPS.map(([group, label, max]) => {
+    let sum = 0;
+    const rows = BOARDS.filter((b) => b.group === group).map((b) => {
+      const r = mine[b.key];
+      if (r) sum += r.points;
+      return `<tr${r ? "" : ` class="not-played"`}><td>${b.label}</td>` +
+        `<td class="mini-score">${r ? r.value : "–"}</td><td>${r ? r.points : "–"}</td></tr>`;
+    }).join("");
+    total += sum;
+    return rows + `<tr class="sum"><td colspan="2">${label}</td><td>${sum}<small> / ${max}</small></td></tr>`;
+  }).join("");
+  return `<table class="mini-table you-table"><thead><tr><th>Game</th><th>Time / score</th><th>Points</th></tr></thead>` +
+    `<tbody>${body}<tr class="sum total"><td colspan="2">Total</td><td>${total}<small> / 18</small></td></tr></tbody></table>` +
+    (day === "today" ? `<p class="mini-note">Points if the standings stay as they are. Final at 5am Eastern.</p>` : "");
+}
+
+const NO_LEADERS = { total: [], logic: [], word: [] };
+function render() {
+  document.querySelectorAll(".day-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.day === day)));
+  document.getElementById("mini-tabs").innerHTML = [{ key: "you", label: "You" }, ...BOARDS].map((b) =>
+    `<button class="mini-tab${b.key === activeTab ? " active" : ""}" data-key="${b.key}" role="tab" ` +
+    `aria-selected="${b.key === activeTab}">${b.label}</button>`).join("");
+
+  const panel = document.getElementById("mini-panel");
+  const byColl = results[shownDate()];
+  if (!byColl) {
+    renderLeaders(NO_LEADERS);
+    panel.innerHTML = `<div class="mini-empty">Loading…</div>`;
+    return;
+  }
+  const scored = Object.fromEntries(BOARDS.map((b) => [b.key, scoreBoard(b, byColl[b.coll] || [])]));
   // With a game missing the totals would be wrong, so show placeholders.
-  renderLeaders(COLLS.every((c) => byColl[c]) ? overallLeaders(rowsByTab)
-    : { total: [], logic: [], word: [] });
-
-  document.getElementById("mini-tabs").innerHTML = TABS.map((t, i) =>
-    `<button class="mini-tab" data-i="${i}" role="tab">${t.label}</button>`).join("");
-  document.getElementById("mini-panels").innerHTML = TABS.map((t) =>
-    `<div class="mini-panel">${podiumHtml(rowsByTab[t.key], t)}</div>`).join("");
-  showTab(activeTab);
-  document.getElementById("mini-board").hidden = false;
+  renderLeaders(COLLS.every((c) => byColl[c]) ? overallLeaders(scored) : NO_LEADERS);
+  const me = window.GamesUser.getOrCreateUser();
+  const board = BOARDS.find((b) => b.key === activeTab);
+  panel.innerHTML = board ? boardHtml(board, byColl, scored, me) : youHtml(byColl, scored, me);
 }
 
-let shownDate = null;
+/* --- Loading --------------------------------------------------------------- */
+const FRESH_MS = 15000;         // don't refetch a day more often than this
+const fetchedAt = {};           // date -> when its last fetch started
 
-async function load(cfg) {
-  const date = dateKeyOffset(1);
-  if (date === shownDate) return;
-  shownDate = date;
-  document.getElementById("mini-board-date").textContent = date;
-
-  const cached = loadCached(date);
-  if (cached) render(cached);
-
-  // Always refresh: a result can still land after the saved copy was made.
-  const results = await Promise.all(COLLS.map((c) => fetchCollection(cfg, c, date)));
-  if (date !== shownDate) return;   // the day turned over while fetching
-  const byColl = Object.fromEntries(COLLS.map((c, i) => [c, results[i]]));
-  const complete = results.every(Boolean);
-  if (complete) saveCached(date, byColl);
-  else shownDate = null;            // let the next return to the page retry
-  if (!cached || complete) render(byColl);
+async function load(cfg, date) {
+  if (Date.now() - (fetchedAt[date] || 0) < FRESH_MS) return;
+  fetchedAt[date] = Date.now();
+  if (!results[date]) results[date] = loadCache()[date];
+  await window.GamesScores.flush();   // include a finish that's still being sent
+  const got = await Promise.all(COLLS.map((c) => fetchCollection(cfg, c, date)));
+  const complete = got.every(Boolean);
+  // A failed refresh never replaces results we already have.
+  if (complete || !results[date]) results[date] = Object.fromEntries(COLLS.map((c, i) => [c, got[i]]));
+  if (complete) saveCache(date, results[date]);
+  if (date === shownDate()) render();
 }
 
 function init() {
   const cfg = window.GamesFirebaseConfig;
-  if (!cfg || !cfg.apiKey) return;   // silently stay hidden
+  if (!cfg || !cfg.apiKey) return;
+  const refresh = () => {
+    if (document.hidden) return;
+    load(cfg, dateKeyOffset(0));
+    load(cfg, dateKeyOffset(1));
+    render();
+  };
+
+  document.querySelectorAll(".day-btn").forEach((b) => b.addEventListener("click", () => {
+    day = b.dataset.day;
+    try { sessionStorage.setItem(DAY_KEY, day); } catch { /* ignore */ }
+    refresh();
+  }));
   document.getElementById("mini-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".mini-tab");
-    if (btn) showTab(Number(btn.dataset.i));
+    if (btn) { activeTab = btn.dataset.key; render(); }
   });
-  load(cfg);
-  // A page left open overnight picks up the new day: when it's looked at again,
-  // or within a minute of the turnover if it's on screen.
-  const check = () => { if (!document.hidden) load(cfg); };
-  document.addEventListener("visibilitychange", check);
-  setInterval(check, 60000);
+
+  // Refresh when the page is looked at again (e.g. back from a game), and when
+  // the day turns over while it's on screen. No polling beyond that: each
+  // refresh reads every score of both days.
+  document.addEventListener("visibilitychange", refresh);
+  window.addEventListener("pageshow", (e) => { if (e.persisted) refresh(); });
+  let today = dateKeyOffset(0);
+  setInterval(() => {
+    if (document.hidden || dateKeyOffset(0) === today) return;
+    today = dateKeyOffset(0);
+    refresh();
+  }, 60000);
+  refresh();
 }
 
 init();
