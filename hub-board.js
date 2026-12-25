@@ -199,13 +199,14 @@ function youHtml(byColl, scored, me) {
     return rows + `<tr class="sum"><td colspan="2">${label}</td><td>${sum}<small> / ${max}</small></td></tr>`;
   }).join("");
   return `<table class="mini-table you-table"><thead><tr><th>Game</th><th>Time / score</th><th>Points</th></tr></thead>` +
-    `<tbody>${body}<tr class="sum total"><td colspan="2">Total</td><td>${total}<small> / 18</small></td></tr></tbody></table>` +
-    (day === "today" ? `<p class="mini-note">Points if the standings stay as they are. Final at 5am Eastern.</p>` : "");
+    `<tbody>${body}<tr class="sum total"><td colspan="2">Total</td><td>${total}<small> / 18</small></td></tr></tbody></table>`;
 }
 
 const NO_LEADERS = { total: [], logic: [], word: [] };
 function render() {
   document.querySelectorAll(".day-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.day === day)));
+  // Today's standings can still change, so both boards are marked as tentative.
+  document.querySelectorAll(".leaders, .mini-board").forEach((el) => el.classList.toggle("tentative", day === "today"));
   document.getElementById("mini-tabs").innerHTML = [{ key: "you", label: "You" }, ...BOARDS].map((b) =>
     `<button class="mini-tab${b.key === activeTab ? " active" : ""}" data-key="${b.key}" role="tab" ` +
     `aria-selected="${b.key === activeTab}">${b.label}</button>`).join("");
@@ -222,7 +223,8 @@ function render() {
   renderLeaders(COLLS.every((c) => byColl[c]) ? overallLeaders(scored) : NO_LEADERS);
   const me = window.GamesUser.getOrCreateUser();
   const board = BOARDS.find((b) => b.key === activeTab);
-  panel.innerHTML = board ? boardHtml(board, byColl, scored, me) : youHtml(byColl, scored, me);
+  panel.innerHTML = (board ? boardHtml(board, byColl, scored, me) : youHtml(byColl, scored, me)) +
+    (day === "today" ? `<p class="mini-note">Points can change as more people finish. Final at 5am Eastern.</p>` : "");
 }
 
 /* --- Loading --------------------------------------------------------------- */
