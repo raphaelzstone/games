@@ -45,7 +45,7 @@ const BOARDS = [
   logic("abodes-normal", "Abodes 8×8", "abodes_scores", "normal"),
   logic("abodes-hard", "Abodes 14×14", "abodes_scores", "hard"),
   logic("grader-easy", "Grader 5×5", "grader_scores", "easy"),
-  logic("grader-hard", "Grader 7×7", "grader_scores", "hard"),
+  logic("grader-hard", "Grader 6×6", "grader_scores", "hard"),
   logic("bridges-easy", "Bridges Easy", "bridges_scores", "easy"),
   logic("bridges-hard", "Bridges Hard", "bridges_scores", "hard"),
   word("combos", "Combos", "combos_scores"),
